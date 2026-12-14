@@ -1,0 +1,24 @@
+# Hasil build
+build/
+out/
+dist/
+*.class
+sources.txt
+
+# File IDE
+.idea/
+*.iml
+.vscode/
+nbproject/private/
+nbproject/*.properties.bak
+.settings/
+.classpath
+.project
+
+# Konfigurasi berisi kata sandi (hanya .example yang di-commit)
+config/db.properties
+
+# Lain-lain
+*.log
+.DS_Store
+Thumbs.db
