@@ -1,0 +1,3 @@
+db.url=jdbc:mysql://localhost:3306/db_arena7?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Jakarta
+db.user=root
+db.password=
