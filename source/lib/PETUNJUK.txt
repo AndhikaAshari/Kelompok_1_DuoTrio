@@ -1,0 +1,3 @@
+Letakkan file MySQL Connector/J (mysql-connector-j-x.x.x.jar) di folder ini.
+Unduh dari situs resmi MySQL (dev.mysql.com/downloads/connector/j/) dan catat versinya di README.md.
+File .jar boleh di-commit agar proyek dapat langsung di-build di komputer lain.
