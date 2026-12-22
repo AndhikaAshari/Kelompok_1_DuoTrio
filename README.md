@@ -8,7 +8,7 @@ Aplikasi desktop Java Swing untuk GOR "Arena 7": booking lapangan, DP, pelunasan
 | No  | NIM       | Nama                                   | Username GitHub |
 | --- | --------- | -------------------------------------- | --------------- |
 | 1   | 243040034 | Andhika Ashari (ketua)                 | AndhikaAshari   |
-| 2   | 243040026 | Muhammad Nazriel Bintang Putra Darajat | [username]      |
+| 2   | 243040026 | Muhammad Nazriel Bintang Putra Darajat | NazrielBintang  |
 | 3   | 243040017 | Ikhsan Ferdiansyah                     | [username]      |
 
 ## Lingkungan Pengembangan
