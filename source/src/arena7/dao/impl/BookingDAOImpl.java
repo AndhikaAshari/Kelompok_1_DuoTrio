@@ -1,0 +1,194 @@
+package arena7.dao.impl;
+
+import arena7.dao.BookingDAO;
+import arena7.dao.DAOException;
+import arena7.dao.SlotBentrokException;
+import arena7.model.Booking;
+import arena7.model.DetailBooking;
+import arena7.model.StatusBooking;
+import arena7.util.KoneksiDB;
+
+import java.sql.Connection;
+import java.sql.Date;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.sql.Time;
+import java.sql.Timestamp;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+
+public class BookingDAOImpl implements BookingDAO {
+
+    private static final String PESAN_KONEKSI =
+            "Tidak dapat mengakses data booking. Pastikan MySQL di Laragon berjalan dan db.properties benar.";
+
+    /** Aturan AB-03: mulai_baru < selesai_lama DAN selesai_baru > mulai_lama, booking DIBATALKAN diabaikan. */
+    private static final String SQL_BENTROK =
+            "SELECT id_booking FROM booking WHERE id_lapangan = ? AND tanggal_main = ? "
+            + "AND status <> 'DIBATALKAN' AND jam_mulai < ? AND jam_selesai > ? LIMIT 1";
+
+    private static final String SQL_KODE_BERIKUTNYA =
+            "SELECT COALESCE(MAX(CAST(SUBSTRING(kode_booking, 13) AS UNSIGNED)), 0) + 1 "
+            + "FROM booking WHERE kode_booking LIKE ?";
+
+    private static final String SQL_INSERT_HEADER =
+            "INSERT INTO booking (kode_booking, id_pelanggan, id_lapangan, tanggal_main, jam_mulai, jam_selesai, "
+            + "total_biaya, status, batas_dp, id_pengguna) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+
+    private static final String SQL_INSERT_DETAIL =
+            "INSERT INTO detail_booking (id_booking, jam_mulai, jam_selesai, jenis_tarif, harga) VALUES (?, ?, ?, ?, ?)";
+
+    private static final String SQL_PILIH_BOOKING =
+            "SELECT b.id_booking, b.kode_booking, b.id_pelanggan, b.id_lapangan, b.tanggal_main, b.jam_mulai, "
+            + "b.jam_selesai, b.total_biaya, b.status, b.batas_dp, b.id_pengguna "
+            + "FROM booking b WHERE b.kode_booking = ?";
+
+    private static final String SQL_UBAH_STATUS =
+            "UPDATE booking SET status = ? WHERE id_booking = ? AND status = ?";
+
+    // ------------------------------------------------------------------ cek bentrok
+
+    @Override
+    public boolean adaBentrok(int idLapangan, LocalDate tanggal, LocalTime mulai, LocalTime selesai)
+            throws DAOException {
+        try (Connection c = KoneksiDB.buka()) {
+            return bentrok(c, idLapangan, tanggal, mulai, selesai, false);
+        } catch (SQLException e) {
+            throw new DAOException(PESAN_KONEKSI, e);
+        }
+    }
+
+    /** @param kunci true menambah FOR UPDATE agar dua transaksi tidak lolos bersamaan pada slot yang sama */
+    private boolean bentrok(Connection c, int idLapangan, LocalDate tanggal, LocalTime mulai, LocalTime selesai,
+                            boolean kunci) throws SQLException {
+        String sql = kunci ? SQL_BENTROK + " FOR UPDATE" : SQL_BENTROK;
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setInt(1, idLapangan);
+            ps.setDate(2, Date.valueOf(tanggal));
+            ps.setTime(3, Time.valueOf(selesai));   // jam_mulai(lama) < selesai(baru)
+            ps.setTime(4, Time.valueOf(mulai));     // jam_selesai(lama) > mulai(baru)
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ simpan (transaksi)
+
+    @Override
+    public void simpan(Booking booking, List<DetailBooking> detail) throws DAOException {
+        try (Connection c = KoneksiDB.buka()) {
+            c.setAutoCommit(false);
+            try {
+                if (bentrok(c, booking.getIdLapangan(), booking.getTanggalMain(), booking.getJamMulai(),
+                        booking.getJamSelesai(), true)) {
+                    throw new SlotBentrokException("Slot lapangan sudah terisi booking lain.");
+                }
+                String kode = buatKode(c, booking.getTanggalMain());
+                int id = sisipHeader(c, booking, kode);
+                sisipDetail(c, id, detail);
+                c.commit();
+                booking.setIdBooking(id);
+                booking.setKodeBooking(kode);
+            } catch (SQLException | SlotBentrokException e) {
+                c.rollback();                                // header dan detail batal bersama
+                if (e instanceof SlotBentrokException) {
+                    throw (SlotBentrokException) e;
+                }
+                throw new DAOException("Booking gagal disimpan. Tidak ada data yang tersimpan.", e);
+            }
+        } catch (SQLException e) {
+            throw new DAOException(PESAN_KONEKSI, e);
+        }
+    }
+
+    private String buatKode(Connection c, LocalDate tanggalMain) throws SQLException {
+        String awalan = "BK-" + tanggalMain.format(DateTimeFormatter.BASIC_ISO_DATE);   // BK-20261222
+        try (PreparedStatement ps = c.prepareStatement(SQL_KODE_BERIKUTNYA)) {
+            ps.setString(1, awalan + "-%");
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return String.format("%s-%03d", awalan, rs.getInt(1));
+            }
+        }
+    }
+
+    private int sisipHeader(Connection c, Booking b, String kode) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(SQL_INSERT_HEADER, Statement.RETURN_GENERATED_KEYS)) {
+            ps.setString(1, kode);
+            ps.setInt(2, b.getIdPelanggan());
+            ps.setInt(3, b.getIdLapangan());
+            ps.setDate(4, Date.valueOf(b.getTanggalMain()));
+            ps.setTime(5, Time.valueOf(b.getJamMulai()));
+            ps.setTime(6, Time.valueOf(b.getJamSelesai()));
+            ps.setBigDecimal(7, b.getTotalBiaya());
+            ps.setString(8, b.getStatus().name());
+            ps.setTimestamp(9, Timestamp.valueOf(b.getBatasDp()));
+            ps.setInt(10, b.getIdPengguna());
+            ps.executeUpdate();
+            try (ResultSet kunci = ps.getGeneratedKeys()) {
+                kunci.next();
+                return kunci.getInt(1);
+            }
+        }
+    }
+
+    private void sisipDetail(Connection c, int idBooking, List<DetailBooking> detail) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(SQL_INSERT_DETAIL)) {
+            for (DetailBooking d : detail) {
+                ps.setInt(1, idBooking);
+                ps.setTime(2, Time.valueOf(d.getJamMulai()));
+                ps.setTime(3, Time.valueOf(d.getJamSelesai()));
+                ps.setString(4, d.getJenisTarif().name());
+                ps.setBigDecimal(5, d.getHarga());
+                ps.addBatch();
+            }
+            ps.executeBatch();
+        }
+    }
+
+    // ------------------------------------------------------------------ baca dan ubah status
+
+    @Override
+    public Booking cariByKode(String kodeBooking) throws DAOException {
+        try (Connection c = KoneksiDB.buka();
+             PreparedStatement ps = c.prepareStatement(SQL_PILIH_BOOKING)) {
+            ps.setString(1, kodeBooking);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return null;
+                }
+                Booking b = new Booking(rs.getInt("id_pelanggan"), rs.getInt("id_lapangan"),
+                        rs.getDate("tanggal_main").toLocalDate(), rs.getTime("jam_mulai").toLocalTime(),
+                        rs.getTime("jam_selesai").toLocalTime(), rs.getBigDecimal("total_biaya"),
+                        StatusBooking.valueOf(rs.getString("status")),
+                        rs.getTimestamp("batas_dp").toLocalDateTime(), rs.getInt("id_pengguna"));
+                b.setIdBooking(rs.getInt("id_booking"));
+                b.setKodeBooking(rs.getString("kode_booking"));
+                return b;
+            }
+        } catch (SQLException e) {
+            throw new DAOException(PESAN_KONEKSI, e);
+        }
+    }
+
+    @Override
+    public boolean ubahStatus(int idBooking, StatusBooking dari, StatusBooking ke) throws DAOException {
+        if (!dari.bolehPindahKe(ke)) {
+            throw new IllegalArgumentException("Status " + dari + " tidak dapat diubah menjadi " + ke + ".");
+        }
+        try (Connection c = KoneksiDB.buka();
+             PreparedStatement ps = c.prepareStatement(SQL_UBAH_STATUS)) {
+            ps.setString(1, ke.name());
+            ps.setInt(2, idBooking);
+            ps.setString(3, dari.name());
+            return ps.executeUpdate() == 1;
+        } catch (SQLException e) {
+            throw new DAOException("Status booking gagal diubah.", e);
+        }
+    }
+}
