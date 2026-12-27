@@ -4,25 +4,22 @@ Proyek Akhir **IF21W0508 - Praktikum Pemrograman II** (Studi kasus SK-10).
 Aplikasi desktop Java Swing untuk GOR "Arena 7": booking lapangan, DP, pelunasan, dan pembatalan/refund.
 
 ## Anggota Kelompok 1 - Kelas B
-
-| No  | NIM       | Nama                                   | Username GitHub |
-| --- | --------- | -------------------------------------- | --------------- |
-| 1   | 243040034 | Andhika Ashari (ketua)                 | AndhikaAshari   |
-| 2   | 243040026 | Muhammad Nazriel Bintang Putra Darajat | NazrielBintang  |
-| 3   | 243040017 | Ikhsan Ferdiansyah                     | [username]      |
+| No | NIM | Nama | Username GitHub |
+|----|-----------|------------------------------------|----------|
+| 1 | 243040034 | Andhika Ashari (ketua) | AndhikaAshari |
+| 2 | 243040026 | Muhammad Nazriel Bintang Putra Darajat | [username] |
+| 3 | 243040017 | Ikhsan Ferdiansyah | [username] |
 
 ## Lingkungan Pengembangan
-
-| Komponen          | Versi                         |
-| ----------------- | ----------------------------- |
-| JDK               | [JDK 25.0.1]                  |
-| IDE               | [Visual Studio Code 1.140.0]  |
-| Laragon           | [Laragon 2025 v7.0.6]         |
-| MySQL             | [MySQL 8.0.42]                |
-| MySQL Connector/J | [mysql-connector-j-9.5.0.jar] |
+| Komponen | Versi |
+|---|---|
+| JDK | [isi, mis. 21] |
+| IDE | [isi, mis. NetBeans 22] |
+| Laragon | [isi] |
+| MySQL | [isi] |
+| MySQL Connector/J | [isi] |
 
 ## Cara Menjalankan
-
 1. **Start** Laragon (Apache/MySQL). Pastikan MySQL aktif.
 2. **Impor database** (urutan penting), lewat HeidiSQL (bawaan Laragon) atau terminal:
    ```
@@ -37,17 +34,15 @@ Aplikasi desktop Java Swing untuk GOR "Arena 7": booking lapangan, DP, pelunasan
    - Atau buka folder `source/` di IDE (src = `src`, library = jar di `lib`) dan jalankan `arena7.Main`.
 
 ## Akun Uji (data sintetis)
-
-| Username | Kata sandi | Peran   |
-| -------- | ---------- | ------- |
-| admin    | admin123   | ADMIN   |
+| Username | Kata sandi | Peran |
+|---|---|---|
+| admin | admin123 | ADMIN |
 | petugas1 | petugas123 | PETUGAS |
 | petugas2 | petugas123 | PETUGAS |
 
 Menambah pengguna baru: `java -cp out arena7.util.PasswordUtil <sandi>` mencetak `salt` dan `password_hash` untuk `INSERT INTO pengguna`.
 
 ## Struktur Proyek
-
 ```
 source/src/arena7/
   model/    kelas domain (Pengguna, Admin, Petugas, Fitur, ...)
@@ -61,3 +56,22 @@ database/   schema.sql, data_uji.sql
 config/     db.properties.example
 dokumen/    diagram, rancangan, laporan
 ```
+
+## Pengujian
+Berkas uji ada di `source/test/` (tanpa library uji, dijalankan dari folder `source/` setelah build):
+| Berkas | Isi | Perlu database |
+|---|---|---|
+| `CekModelBooking` | 35 pengecekan model Booking, Tarif, status, bentrok | Tidak |
+| `CekBookingService` | 68 pengecekan validasi, bentrok, transaksi, pencarian | Ya (menambah data) |
+| `CekBalapanBooking` | Dua penyimpanan bersamaan pada slot yang sama | Ya (menambah data) |
+
+Dua uji terakhir mengubah data: impor ulang `schema.sql` dan `data_uji.sql` setelahnya.
+```
+javac -cp "out;lib/*" -d out test/*.java
+java  -cp "out;lib/*" CekModelBooking
+```
+(Linux/macOS: ganti `;` dengan `:`.)
+
+## Status
+- Selesai: skema dan data uji, login (F1), modul booking (proses 1) dengan deteksi bentrok dan tarif siang/malam, pencarian pelanggan dan booking (F5).
+- Berikutnya: pembayaran, DP, pelunasan, dan pembatalan otomatis; lalu pembatalan, refund, dan laporan.

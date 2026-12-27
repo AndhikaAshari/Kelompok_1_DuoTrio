@@ -70,6 +70,8 @@ public class BookingForm extends JFrame {
         }
         cmbJam.setSelectedItem("19:00");
         txtTanggal.setText(LocalDate.now().plusDays(1).toString());
+        txtTanggal.setToolTipText("Format yyyy-MM-dd, misalnya 2026-12-30");
+        txtCariTanggal.setToolTipText("Kosongkan untuk semua tanggal. Format yyyy-MM-dd, misalnya 2026-12-30");
         cmbStatus.addItem(SEMUA_STATUS);
         for (StatusBooking s : StatusBooking.values()) {
             cmbStatus.addItem(s.name());

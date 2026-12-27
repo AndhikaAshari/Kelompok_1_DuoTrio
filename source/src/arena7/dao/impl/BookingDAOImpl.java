@@ -15,6 +15,7 @@ import java.sql.Date;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.SQLTransactionRollbackException;
 import java.sql.Statement;
 import java.sql.Time;
 import java.sql.Timestamp;
@@ -107,6 +108,15 @@ public class BookingDAOImpl implements BookingDAO {
                 c.rollback();                                // header dan detail batal bersama
                 if (e instanceof SlotBentrokException) {
                     throw (SlotBentrokException) e;
+                }
+                // Dua petugas menyimpan slot yang sama bersamaan: MySQL menggagalkan satu transaksi (deadlock).
+                // Pemeriksaan ulang (dengan kunci, menunggu pemenang commit) memastikan petugas yang kalah
+                // mendapat pesan "slot terisi", bukan pesan kesalahan umum.
+                if (e instanceof SQLTransactionRollbackException
+                        && bentrok(c, booking.getIdLapangan(), booking.getTanggalMain(), booking.getJamMulai(),
+                                booking.getJamSelesai(), true)) {
+                    c.rollback();
+                    throw new SlotBentrokException("Slot lapangan sudah terisi booking lain.");
                 }
                 throw new DAOException("Booking gagal disimpan. Tidak ada data yang tersimpan.", e);
             }
