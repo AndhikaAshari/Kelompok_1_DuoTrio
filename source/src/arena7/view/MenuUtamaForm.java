@@ -9,7 +9,7 @@ import java.awt.*;
 /**
  * Menu utama. Tombol dibuat dari Pengguna.getHakAkses() sehingga tampilan
  * berbeda untuk Admin dan Petugas tanpa percabangan if peran (polimorfisme).
- * Modul tiap fitur dikerjakan pada Tahap 2.
+ * Modul tiap fitur dihubungkan satu per satu seiring selesainya pengerjaan.
  */
 public class MenuUtamaForm extends JFrame {
 
@@ -33,9 +33,7 @@ public class MenuUtamaForm extends JFrame {
             JButton b = new JButton(f.getLabel());
             b.setPreferredSize(new Dimension(230, 54));
             b.setEnabled(pengguna.boleh(f));
-            b.addActionListener(e -> JOptionPane.showMessageDialog(this,
-                    "Modul \"" + f.getLabel() + "\" dikerjakan pada Tahap 2.",
-                    "Belum tersedia", JOptionPane.INFORMATION_MESSAGE));
+            b.addActionListener(e -> bukaModul(f));
             menu.add(b);
         }
         root.add(menu, BorderLayout.CENTER);
@@ -52,6 +50,15 @@ public class MenuUtamaForm extends JFrame {
         setContentPane(root);
         pack();
         setLocationRelativeTo(null);
+    }
+
+    private void bukaModul(Fitur f) {
+        if (f == Fitur.BOOKING) {
+            new BookingForm(pengguna).setVisible(true);
+        } else {
+            JOptionPane.showMessageDialog(this, "Modul \"" + f.getLabel() + "\" belum tersedia.",
+                    "Belum tersedia", JOptionPane.INFORMATION_MESSAGE);
+        }
     }
 
     public Pengguna getPengguna() {
