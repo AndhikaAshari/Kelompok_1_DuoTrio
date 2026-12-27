@@ -2,6 +2,7 @@ package arena7.dao;
 
 import arena7.model.Booking;
 import arena7.model.DetailBooking;
+import arena7.model.RingkasanBooking;
 import arena7.model.StatusBooking;
 
 import java.time.LocalDate;
@@ -28,4 +29,10 @@ public interface BookingDAO {
      * @return true bila tepat satu baris berubah
      */
     boolean ubahStatus(int idBooking, StatusBooking dari, StatusBooking ke) throws DAOException;
+
+    /**
+     * Pencarian booking (F5). Parameter yang null/kosong diabaikan.
+     * @param kata nama pelanggan atau kode booking (sebagian)
+     */
+    List<RingkasanBooking> cari(String kata, StatusBooking status, LocalDate tanggal) throws DAOException;
 }

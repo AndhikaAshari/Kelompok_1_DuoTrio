@@ -7,6 +7,8 @@ import arena7.dao.TarifDAO;
 import arena7.model.Booking;
 import arena7.model.DetailBooking;
 import arena7.model.RencanaBooking;
+import arena7.model.RingkasanBooking;
+import arena7.model.StatusBooking;
 import arena7.model.Tarif;
 
 import java.math.BigDecimal;
@@ -113,6 +115,24 @@ public class BookingService {
             throw pesanBentrok(b);
         }
         return rencana;
+    }
+
+    /**
+     * Pencarian booking (F5).
+     * @param status null = semua status
+     * @param tanggalTeks kosong = semua tanggal, selain itu format yyyy-MM-dd
+     */
+    public List<RingkasanBooking> cari(String kata, StatusBooking status, String tanggalTeks)
+            throws ValidasiException, DAOException {
+        String k = kata == null ? "" : kata.trim();
+        if (k.length() > 100) {
+            throw new ValidasiException("Kata kunci pencarian maksimal 100 karakter.");
+        }
+        LocalDate tanggal = null;
+        if (tanggalTeks != null && !tanggalTeks.trim().isEmpty()) {
+            tanggal = bacaTanggal(tanggalTeks, "Tanggal pencarian");
+        }
+        return bookingDAO.cari(k, status, tanggal);
     }
 
     // ------------------------------------------------------------------ bantu

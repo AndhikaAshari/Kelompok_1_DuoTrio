@@ -9,6 +9,7 @@ import arena7.model.Lapangan;
 import arena7.model.Pelanggan;
 import arena7.model.Pengguna;
 import arena7.model.RencanaBooking;
+import arena7.model.StatusBooking;
 import arena7.service.BookingService;
 import arena7.service.LapanganService;
 import arena7.service.PelangganService;
@@ -28,6 +29,7 @@ import java.util.List;
 public class BookingForm extends JFrame {
 
     private static final DateTimeFormatter FORMAT_WAKTU = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+    private static final String SEMUA_STATUS = "Semua status";
 
     private final Pengguna pengguna;
     private final BookingService bookingService = new BookingService(new BookingDAOImpl(), new TarifDAOImpl());
@@ -48,6 +50,16 @@ public class BookingForm extends JFrame {
     private final JButton btnSimpan = new JButton("Simpan Booking");
     private final JButton btnBersihkan = new JButton("Bersihkan");
 
+    // --- pencarian (F5)
+    private final JTextField txtCari = new JTextField(16);
+    private final JComboBox<String> cmbStatus = new JComboBox<>();
+    private final JTextField txtCariTanggal = new JTextField(10);
+    private final JButton btnCari = new JButton("Cari");
+    private final JButton btnReset = new JButton("Reset");
+    private final BookingTableModel modelTabel = new BookingTableModel();
+    private final JTable tabel = new JTable(modelTabel);
+    private final JLabel lblHasil = new JLabel(" ");
+
     public BookingForm(Pengguna pengguna) {
         super("Arena 7 - Booking Lapangan");
         this.pengguna = pengguna;
@@ -58,10 +70,15 @@ public class BookingForm extends JFrame {
         }
         cmbJam.setSelectedItem("19:00");
         txtTanggal.setText(LocalDate.now().plusDays(1).toString());
+        cmbStatus.addItem(SEMUA_STATUS);
+        for (StatusBooking s : StatusBooking.values()) {
+            cmbStatus.addItem(s.name());
+        }
 
         JPanel root = new JPanel(new BorderLayout(0, 10));
         root.setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 14));
         root.add(buatPanelBooking(), BorderLayout.NORTH);
+        root.add(buatPanelPencarian(), BorderLayout.CENTER);
         setContentPane(root);
         pasangEvent();
         pack();
@@ -113,6 +130,30 @@ public class BookingForm extends JFrame {
         return p;
     }
 
+    private JPanel buatPanelPencarian() {
+        JPanel p = new JPanel(new BorderLayout(0, 6));
+        p.setBorder(BorderFactory.createTitledBorder("Cari Booking"));
+
+        JPanel filter = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
+        filter.add(new JLabel("Nama / kode"));
+        filter.add(txtCari);
+        filter.add(new JLabel("Status"));
+        filter.add(cmbStatus);
+        filter.add(new JLabel("Tanggal"));
+        filter.add(txtCariTanggal);
+        filter.add(btnCari);
+        filter.add(btnReset);
+        p.add(filter, BorderLayout.NORTH);
+
+        tabel.setFillsViewportHeight(true);
+        tabel.setAutoCreateRowSorter(true);
+        JScrollPane gulung = new JScrollPane(tabel);
+        gulung.setPreferredSize(new Dimension(760, 190));
+        p.add(gulung, BorderLayout.CENTER);
+        p.add(lblHasil, BorderLayout.SOUTH);
+        return p;
+    }
+
     // =================================================================== event
 
     private void pasangEvent() {
@@ -122,6 +163,15 @@ public class BookingForm extends JFrame {
         btnHitung.addActionListener(e -> hitung());
         btnSimpan.addActionListener(e -> simpan());
         btnBersihkan.addActionListener(e -> bersihkan());
+        btnCari.addActionListener(e -> muatTabel());
+        txtCari.addActionListener(e -> muatTabel());
+        txtCariTanggal.addActionListener(e -> muatTabel());
+        btnReset.addActionListener(e -> {
+            txtCari.setText("");
+            txtCariTanggal.setText("");
+            cmbStatus.setSelectedIndex(0);
+            muatTabel();
+        });
     }
 
     private void muatDataAwal() {
@@ -132,6 +182,7 @@ public class BookingForm extends JFrame {
             }
         }, sebab -> TugasLatar.tampilkanKesalahan(this, sebab));
         cariPelanggan();
+        muatTabel();
     }
 
     private void cariPelanggan() {
@@ -198,6 +249,7 @@ public class BookingForm extends JFrame {
                             + Format.rupiah(rencana.getBooking().hitungDp()) + " harus dibayar sebelum "
                             + rencana.getBooking().getBatasDp().format(FORMAT_WAKTU) + ".",
                             "Berhasil", JOptionPane.INFORMATION_MESSAGE);
+                    muatTabel();
                 },
                 sebab -> {
                     btnSimpan.setEnabled(true);
@@ -228,5 +280,20 @@ public class BookingForm extends JFrame {
     private int idLapanganTerpilih() {
         Lapangan l = (Lapangan) cmbLapangan.getSelectedItem();
         return l == null ? 0 : l.getIdLapangan();
+    }
+
+    private void muatTabel() {
+        final String kata = txtCari.getText();                          // dibaca di EDT
+        final String tanggal = txtCariTanggal.getText();
+        final StatusBooking status = cmbStatus.getSelectedIndex() <= 0
+                ? null : StatusBooking.values()[cmbStatus.getSelectedIndex() - 1];
+        TugasLatar.jalankan(() -> bookingService.cari(kata, status, tanggal), hasil -> {
+            modelTabel.setData(hasil);
+            lblHasil.setText(hasil.isEmpty() ? "Data booking tidak ditemukan." : hasil.size() + " booking ditemukan.");
+        }, sebab -> {
+            modelTabel.setData(java.util.Collections.emptyList());
+            lblHasil.setText(" ");
+            TugasLatar.tampilkanKesalahan(this, sebab);
+        });
     }
 }

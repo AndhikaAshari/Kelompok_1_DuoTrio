@@ -5,8 +5,10 @@ import arena7.dao.DAOException;
 import arena7.dao.SlotBentrokException;
 import arena7.model.Booking;
 import arena7.model.DetailBooking;
+import arena7.model.RingkasanBooking;
 import arena7.model.StatusBooking;
 import arena7.util.KoneksiDB;
+import arena7.util.SqlUtil;
 
 import java.sql.Connection;
 import java.sql.Date;
@@ -16,6 +18,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Time;
 import java.sql.Timestamp;
+import java.util.ArrayList;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
@@ -49,6 +52,12 @@ public class BookingDAOImpl implements BookingDAO {
 
     private static final String SQL_UBAH_STATUS =
             "UPDATE booking SET status = ? WHERE id_booking = ? AND status = ?";
+
+    private static final String SQL_RINGKASAN =
+            "SELECT b.id_booking, b.kode_booking, p.nama AS nama_pelanggan, l.nama_lapangan, b.tanggal_main, "
+            + "b.jam_mulai, b.jam_selesai, b.total_biaya, b.status "
+            + "FROM booking b JOIN pelanggan p ON p.id_pelanggan = b.id_pelanggan "
+            + "JOIN lapangan l ON l.id_lapangan = b.id_lapangan WHERE 1 = 1";
 
     // ------------------------------------------------------------------ cek bentrok
 
@@ -189,6 +198,49 @@ public class BookingDAOImpl implements BookingDAO {
             return ps.executeUpdate() == 1;
         } catch (SQLException e) {
             throw new DAOException("Status booking gagal diubah.", e);
+        }
+    }
+
+    // ------------------------------------------------------------------ pencarian (F5)
+
+    @Override
+    public List<RingkasanBooking> cari(String kata, StatusBooking status, LocalDate tanggal) throws DAOException {
+        // Hanya potongan SQL tetap yang disambung; semua nilai masukan dikirim lewat tanda tanya (?).
+        StringBuilder sql = new StringBuilder(SQL_RINGKASAN);
+        List<Object> nilai = new ArrayList<>();
+        if (kata != null && !kata.isEmpty()) {
+            sql.append(" AND (p.nama LIKE ? OR b.kode_booking LIKE ?)");
+            String pola = "%" + SqlUtil.escapeLike(kata) + "%";
+            nilai.add(pola);
+            nilai.add(pola);
+        }
+        if (status != null) {
+            sql.append(" AND b.status = ?");
+            nilai.add(status.name());
+        }
+        if (tanggal != null) {
+            sql.append(" AND b.tanggal_main = ?");
+            nilai.add(Date.valueOf(tanggal));
+        }
+        sql.append(" ORDER BY b.tanggal_main DESC, b.jam_mulai DESC LIMIT 200");
+
+        try (Connection c = KoneksiDB.buka(); PreparedStatement ps = c.prepareStatement(sql.toString())) {
+            for (int i = 0; i < nilai.size(); i++) {
+                ps.setObject(i + 1, nilai.get(i));
+            }
+            List<RingkasanBooking> hasil = new ArrayList<>();
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    hasil.add(new RingkasanBooking(rs.getInt("id_booking"), rs.getString("kode_booking"),
+                            rs.getString("nama_pelanggan"), rs.getString("nama_lapangan"),
+                            rs.getDate("tanggal_main").toLocalDate(), rs.getTime("jam_mulai").toLocalTime(),
+                            rs.getTime("jam_selesai").toLocalTime(), rs.getBigDecimal("total_biaya"),
+                            StatusBooking.valueOf(rs.getString("status"))));
+                }
+            }
+            return hasil;
+        } catch (SQLException e) {
+            throw new DAOException(PESAN_KONEKSI, e);
         }
     }
 }
