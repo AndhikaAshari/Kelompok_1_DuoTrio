@@ -26,6 +26,7 @@ public class Booking {
     private StatusBooking status;
     private final LocalDateTime batasDp;
     private final int idPengguna;
+    private SumberBooking sumber = SumberBooking.PETUGAS;
 
     public Booking(int idPelanggan, int idLapangan, LocalDate tanggalMain, LocalTime jamMulai,
                    LocalTime jamSelesai, BigDecimal totalBiaya, StatusBooking status,
@@ -55,10 +56,29 @@ public class Booking {
     }
 
     // ----- perilaku -----
+    /** Booking yang dibaca dari basis data dengan sumber tertentu. */
+    public Booking(int idPelanggan, int idLapangan, LocalDate tanggalMain, LocalTime jamMulai,
+                   LocalTime jamSelesai, BigDecimal totalBiaya, StatusBooking status,
+                   LocalDateTime batasDp, int idPengguna, SumberBooking sumber) {
+        this(idPelanggan, idLapangan, tanggalMain, jamMulai, jamSelesai, totalBiaya, status, batasDp, idPengguna);
+        this.sumber = sumber;
+    }
+
+    /** Booking dari website pelanggan: tanpa petugas pencatat (idPengguna = 0), sumber WEB. */
+    public static Booking baruDariWeb(int idPelanggan, int idLapangan, LocalDate tanggal, LocalTime mulai,
+                                      LocalTime selesai, BigDecimal total, LocalDateTime sekarang) {
+        return new Booking(idPelanggan, idLapangan, tanggal, mulai, selesai, total,
+                StatusBooking.MENUNGGU_DP, sekarang.plusHours(2), 0, SumberBooking.WEB);
+    }
 
     /** DP = 30% dari total, dibulatkan ke rupiah. */
     public BigDecimal hitungDp() {
-        return totalBiaya.multiply(PERSEN_DP).setScale(0, RoundingMode.HALF_UP);
+        return dpDari(totalBiaya);
+    }
+
+    /** Aturan DP 30% dibulatkan ke rupiah, dipakai juga untuk tampilan riwayat. */
+    public static BigDecimal dpDari(BigDecimal total) {
+        return total.multiply(PERSEN_DP).setScale(0, RoundingMode.HALF_UP);
     }
 
     public int getDurasiJam() {
@@ -115,4 +135,5 @@ public class Booking {
     public StatusBooking getStatus() { return status; }
     public LocalDateTime getBatasDp() { return batasDp; }
     public int getIdPengguna() { return idPengguna; }
+    public SumberBooking getSumber() { return sumber; }
 }

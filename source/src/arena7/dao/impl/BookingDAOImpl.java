@@ -7,6 +7,7 @@ import arena7.model.Booking;
 import arena7.model.DetailBooking;
 import arena7.model.RingkasanBooking;
 import arena7.model.StatusBooking;
+import arena7.model.SumberBooking;
 import arena7.util.KoneksiDB;
 import arena7.util.SqlUtil;
 
@@ -19,6 +20,7 @@ import java.sql.SQLTransactionRollbackException;
 import java.sql.Statement;
 import java.sql.Time;
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.util.ArrayList;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -41,14 +43,14 @@ public class BookingDAOImpl implements BookingDAO {
 
     private static final String SQL_INSERT_HEADER =
             "INSERT INTO booking (kode_booking, id_pelanggan, id_lapangan, tanggal_main, jam_mulai, jam_selesai, "
-            + "total_biaya, status, batas_dp, id_pengguna) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+            + "total_biaya, status, batas_dp, id_pengguna, sumber) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
     private static final String SQL_INSERT_DETAIL =
             "INSERT INTO detail_booking (id_booking, jam_mulai, jam_selesai, jenis_tarif, harga) VALUES (?, ?, ?, ?, ?)";
 
     private static final String SQL_PILIH_BOOKING =
             "SELECT b.id_booking, b.kode_booking, b.id_pelanggan, b.id_lapangan, b.tanggal_main, b.jam_mulai, "
-            + "b.jam_selesai, b.total_biaya, b.status, b.batas_dp, b.id_pengguna "
+            + "b.jam_selesai, b.total_biaya, b.status, b.batas_dp, b.id_pengguna, b.sumber "
             + "FROM booking b WHERE b.kode_booking = ?";
 
     private static final String SQL_UBAH_STATUS =
@@ -56,7 +58,7 @@ public class BookingDAOImpl implements BookingDAO {
 
     private static final String SQL_RINGKASAN =
             "SELECT b.id_booking, b.kode_booking, p.nama AS nama_pelanggan, l.nama_lapangan, b.tanggal_main, "
-            + "b.jam_mulai, b.jam_selesai, b.total_biaya, b.status "
+            + "b.jam_mulai, b.jam_selesai, b.total_biaya, b.status, b.sumber, b.batas_dp "
             + "FROM booking b JOIN pelanggan p ON p.id_pelanggan = b.id_pelanggan "
             + "JOIN lapangan l ON l.id_lapangan = b.id_lapangan WHERE 1 = 1";
 
@@ -147,7 +149,12 @@ public class BookingDAOImpl implements BookingDAO {
             ps.setBigDecimal(7, b.getTotalBiaya());
             ps.setString(8, b.getStatus().name());
             ps.setTimestamp(9, Timestamp.valueOf(b.getBatasDp()));
-            ps.setInt(10, b.getIdPengguna());
+            if (b.getIdPengguna() > 0) {
+                ps.setInt(10, b.getIdPengguna());
+            } else {
+                ps.setNull(10, Types.INTEGER);          // booking WEB tidak memiliki petugas pencatat
+            }
+            ps.setString(11, b.getSumber().name());
             ps.executeUpdate();
             try (ResultSet kunci = ps.getGeneratedKeys()) {
                 kunci.next();
@@ -185,7 +192,8 @@ public class BookingDAOImpl implements BookingDAO {
                         rs.getDate("tanggal_main").toLocalDate(), rs.getTime("jam_mulai").toLocalTime(),
                         rs.getTime("jam_selesai").toLocalTime(), rs.getBigDecimal("total_biaya"),
                         StatusBooking.valueOf(rs.getString("status")),
-                        rs.getTimestamp("batas_dp").toLocalDateTime(), rs.getInt("id_pengguna"));
+                        rs.getTimestamp("batas_dp").toLocalDateTime(), rs.getInt("id_pengguna"),
+                        SumberBooking.valueOf(rs.getString("sumber")));
                 b.setIdBooking(rs.getInt("id_booking"));
                 b.setKodeBooking(rs.getString("kode_booking"));
                 return b;
@@ -245,7 +253,9 @@ public class BookingDAOImpl implements BookingDAO {
                             rs.getString("nama_pelanggan"), rs.getString("nama_lapangan"),
                             rs.getDate("tanggal_main").toLocalDate(), rs.getTime("jam_mulai").toLocalTime(),
                             rs.getTime("jam_selesai").toLocalTime(), rs.getBigDecimal("total_biaya"),
-                            StatusBooking.valueOf(rs.getString("status"))));
+                            StatusBooking.valueOf(rs.getString("status")),
+                            SumberBooking.valueOf(rs.getString("sumber")),
+                            rs.getTimestamp("batas_dp").toLocalDateTime()));
                 }
             }
             return hasil;

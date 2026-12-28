@@ -81,6 +81,15 @@ public class CekModelBooking {
         cek("Jam selesai <= mulai ditolak", melempar(() -> Booking.baru(1, 1, d, LocalTime.of(10, 0), LocalTime.of(10, 0), bd(1), now, 2), IllegalArgumentException.class));
         cek("Total negatif ditolak", melempar(() -> Booking.baru(1, 1, d, LocalTime.of(9, 0), LocalTime.of(10, 0), bd(-1), now, 2), IllegalArgumentException.class));
 
+        // --- Sumber booking (website) ---
+        cek("Booking.baru bersumber PETUGAS dan memiliki pencatat", y.getSumber() == SumberBooking.PETUGAS && y.getIdPengguna() == 2);
+        Booking w = Booking.baruDariWeb(3, 1, d, LocalTime.of(9, 0), LocalTime.of(10, 0), bd(100000), now);
+        cek("Booking.baruDariWeb bersumber WEB tanpa pencatat (idPengguna 0)", w.getSumber() == SumberBooking.WEB && w.getIdPengguna() == 0);
+        cek("Booking WEB tetap MENUNGGU_DP dengan batas DP 2 jam", w.getStatus() == StatusBooking.MENUNGGU_DP && w.getBatasDp().equals(now.plusHours(2)));
+        cek("Booking WEB tetap menghitung DP 30%", w.hitungDp().intValue() == 30000);
+        cek("Konstruktor lama (tanpa sumber) bersumber PETUGAS", new Booking(1, 1, d, LocalTime.of(9, 0), LocalTime.of(10, 0), bd(1), StatusBooking.LUNAS, now, 2).getSumber() == SumberBooking.PETUGAS) ;
+        cek("Booking.dpDari: 30% dibulatkan ke rupiah (333333 -> 100000, 250001 -> 75000)", Booking.dpDari(bd(333333)).intValue() == 100000 && Booking.dpDari(bd(250001)).intValue() == 75000);
+        cek("SumberBooking punya label tampilan", SumberBooking.WEB.getLabel().equals("Website") && SumberBooking.PETUGAS.getLabel().equals("Petugas"));
         System.out.println("\nHasil: " + lulus + " lulus, " + gagal + " gagal");
         if (gagal > 0) System.exit(1);
     }

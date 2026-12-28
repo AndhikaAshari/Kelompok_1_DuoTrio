@@ -11,7 +11,7 @@ import java.util.List;
 /** Model tabel hasil pencarian booking. Tabel tidak dapat diedit langsung. */
 public class BookingTableModel extends AbstractTableModel {
 
-    private static final String[] KOLOM = {"Kode", "Pelanggan", "Lapangan", "Tanggal", "Jam", "Total", "Status"};
+    private static final String[] KOLOM = {"Kode", "Pelanggan", "Lapangan", "Tanggal", "Jam", "Total", "Status", "Sumber"};
     private static final DateTimeFormatter JAM = DateTimeFormatter.ofPattern("HH:mm");
 
     private List<RingkasanBooking> data = new ArrayList<>();
@@ -35,7 +35,8 @@ public class BookingTableModel extends AbstractTableModel {
             case 3: return b.getTanggalMain().toString();
             case 4: return b.getJamMulai().format(JAM) + "-" + b.getJamSelesai().format(JAM);
             case 5: return Format.rupiah(b.getTotalBiaya());
-            default: return b.getStatus().name();
+            case 6: return b.getStatus().name();
+            default: return b.getSumber().getLabel();
         }
     }
 }
