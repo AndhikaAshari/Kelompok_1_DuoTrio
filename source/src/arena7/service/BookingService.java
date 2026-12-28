@@ -9,6 +9,7 @@ import arena7.model.DetailBooking;
 import arena7.model.RencanaBooking;
 import arena7.model.RingkasanBooking;
 import arena7.model.StatusBooking;
+import arena7.model.SumberBooking;
 import arena7.model.Tarif;
 
 import java.math.BigDecimal;
@@ -57,6 +58,13 @@ public class BookingService {
     /** Memvalidasi dan menghitung rincian (total, DP, batas DP) tanpa menyimpan apa pun. */
     public RencanaBooking susunBooking(int idPelanggan, int idLapangan, String tanggalTeks, String jamMulaiTeks,
                                        String durasiTeks, int idPengguna) throws ValidasiException, DAOException {
+        return susun(idPelanggan, idLapangan, tanggalTeks, jamMulaiTeks, durasiTeks, SumberBooking.PETUGAS, idPengguna);
+    }
+
+    /** Satu jalur validasi dan perhitungan untuk booking petugas dan booking pelanggan (website). */
+    private RencanaBooking susun(int idPelanggan, int idLapangan, String tanggalTeks, String jamMulaiTeks,
+                                 String durasiTeks, SumberBooking sumber, int idPengguna)
+            throws ValidasiException, DAOException {
         if (idPelanggan <= 0) {
             throw new ValidasiException("Pelanggan wajib dipilih.");
         }
@@ -96,7 +104,9 @@ public class BookingService {
             detail.add(new DetailBooking(awal, awal.plusHours(1), tarif.getJenis(), tarif.hargaPerJam()));
             total = total.add(tarif.hargaPerJam());
         }
-        Booking booking = Booking.baru(idPelanggan, idLapangan, tanggal, mulai, selesai, total, sekarang, idPengguna);
+        Booking booking = sumber == SumberBooking.WEB
+                ? Booking.baruDariWeb(idPelanggan, idLapangan, tanggal, mulai, selesai, total, sekarang)
+                : Booking.baru(idPelanggan, idLapangan, tanggal, mulai, selesai, total, sekarang, idPengguna);
         return new RencanaBooking(booking, detail);
     }
 
@@ -104,17 +114,7 @@ public class BookingService {
     public RencanaBooking buatBooking(int idPelanggan, int idLapangan, String tanggalTeks, String jamMulaiTeks,
                                       String durasiTeks, int idPengguna)
             throws ValidasiException, DAOException {
-        RencanaBooking rencana = susunBooking(idPelanggan, idLapangan, tanggalTeks, jamMulaiTeks, durasiTeks, idPengguna);
-        Booking b = rencana.getBooking();
-        if (bookingDAO.adaBentrok(b.getIdLapangan(), b.getTanggalMain(), b.getJamMulai(), b.getJamSelesai())) {
-            throw pesanBentrok(b);
-        }
-        try {
-            bookingDAO.simpan(b, rencana.getDetail());
-        } catch (SlotBentrokException e) {        // dua petugas menyimpan slot yang sama bersamaan
-            throw pesanBentrok(b);
-        }
-        return rencana;
+        return simpanRencana(susunBooking(idPelanggan, idLapangan, tanggalTeks, jamMulaiTeks, durasiTeks, idPengguna));
     }
 
     /**
@@ -133,6 +133,61 @@ public class BookingService {
             tanggal = bacaTanggal(tanggalTeks, "Tanggal pencarian");
         }
         return bookingDAO.cari(k, status, tanggal);
+    }
+
+    /** Menyimpan rencana setelah memeriksa bentrok. Dipakai oleh jalur petugas dan jalur pelanggan. */
+    private RencanaBooking simpanRencana(RencanaBooking rencana) throws ValidasiException, DAOException {
+        Booking b = rencana.getBooking();
+        if (bookingDAO.adaBentrok(b.getIdLapangan(), b.getTanggalMain(), b.getJamMulai(), b.getJamSelesai())) {
+            throw pesanBentrok(b);
+        }
+        try {
+            bookingDAO.simpan(b, rencana.getDetail());
+        } catch (SlotBentrokException e) {        // dua pemesan menyimpan slot yang sama bersamaan
+            throw pesanBentrok(b);
+        }
+        return rencana;
+    }
+
+    /** Menghitung rincian booking pelanggan (website) tanpa menyimpan: sumber WEB, tanpa petugas pencatat. */
+    public RencanaBooking susunBookingPelanggan(int idPelanggan, int idLapangan, String tanggalTeks,
+                                                String jamMulaiTeks, String durasiTeks)
+            throws ValidasiException, DAOException {
+        return susun(idPelanggan, idLapangan, tanggalTeks, jamMulaiTeks, durasiTeks, SumberBooking.WEB, 0);
+    }
+
+    /** Menyimpan booking pelanggan (website): status MENUNGGU_DP, batas DP 2 jam. */
+    public RencanaBooking buatBookingPelanggan(int idPelanggan, int idLapangan, String tanggalTeks,
+                                               String jamMulaiTeks, String durasiTeks)
+            throws ValidasiException, DAOException {
+        return simpanRencana(susunBookingPelanggan(idPelanggan, idLapangan, tanggalTeks, jamMulaiTeks, durasiTeks));
+    }
+
+    /** Riwayat booking milik satu pelanggan, terbaru dahulu. */
+    public List<RingkasanBooking> riwayat(int idPelanggan) throws DAOException {
+        return bookingDAO.daftarByPelanggan(idPelanggan);
+    }
+
+    /**
+     * Pelanggan membatalkan bookingnya sendiri. Hanya booking MENUNGGU_DP milik pelanggan itu; booking yang sudah
+     * dibayar DP dibatalkan petugas karena menyangkut refund.
+     */
+    public void batalkanOlehPelanggan(int idPelanggan, String kodeBooking) throws ValidasiException, DAOException {
+        String kode = kodeBooking == null ? "" : kodeBooking.trim();
+        if (kode.isEmpty() || kode.length() > 20) {
+            throw new ValidasiException("Kode booking tidak valid.");
+        }
+        Booking b = bookingDAO.cariByKode(kode);
+        if (b == null || b.getIdPelanggan() != idPelanggan) {      // pesan sama agar kode orang lain tidak terbongkar
+            throw new ValidasiException("Booking tidak ditemukan.");
+        }
+        if (b.getStatus() != StatusBooking.MENUNGGU_DP) {
+            throw new ValidasiException("Hanya booking berstatus MENUNGGU_DP yang dapat dibatalkan sendiri. "
+                    + "Untuk booking yang sudah dibayar DP, hubungi petugas GOR.");
+        }
+        if (!bookingDAO.batalkanMenungguDp(b.getIdBooking(), "Dibatalkan pelanggan melalui website", false)) {
+            throw new ValidasiException("Status booking sudah berubah. Muat ulang halaman riwayat.");
+        }
     }
 
     // ------------------------------------------------------------------ bantu

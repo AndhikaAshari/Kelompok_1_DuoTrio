@@ -26,6 +26,8 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 
 public class BookingDAOImpl implements BookingDAO {
 
@@ -55,6 +57,17 @@ public class BookingDAOImpl implements BookingDAO {
 
     private static final String SQL_UBAH_STATUS =
             "UPDATE booking SET status = ? WHERE id_booking = ? AND status = ?";
+
+    private static final String SQL_JAM_TERISI =
+            "SELECT jam_mulai, jam_selesai FROM booking "
+            + "WHERE id_lapangan = ? AND tanggal_main = ? AND status <> 'DIBATALKAN'";
+
+    private static final String SQL_BATAL_STATUS =
+            "UPDATE booking SET status = 'DIBATALKAN' WHERE id_booking = ? AND status = 'MENUNGGU_DP'";
+
+    private static final String SQL_BATAL_CATAT =
+            "INSERT INTO pembatalan (id_booking, waktu_batal, alasan, persen_refund, nominal_refund, otomatis, "
+            + "id_pengguna, id_pembayaran_refund) VALUES (?, NOW(), ?, 0, 0, ?, NULL, NULL)";
 
     private static final String SQL_RINGKASAN =
             "SELECT b.id_booking, b.kode_booking, p.nama AS nama_pelanggan, l.nama_lapangan, b.tanggal_main, "
@@ -259,6 +272,78 @@ public class BookingDAOImpl implements BookingDAO {
                 }
             }
             return hasil;
+        } catch (SQLException e) {
+            throw new DAOException(PESAN_KONEKSI, e);
+        }
+    }
+
+    // ------------------------------------------------------------------ ketersediaan, riwayat, pembatalan
+
+    @Override
+    public Set<Integer> jamTerisi(int idLapangan, LocalDate tanggal) throws DAOException {
+        try (Connection c = KoneksiDB.buka(); PreparedStatement ps = c.prepareStatement(SQL_JAM_TERISI)) {
+            ps.setInt(1, idLapangan);
+            ps.setDate(2, Date.valueOf(tanggal));
+            Set<Integer> terisi = new TreeSet<>();
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    int mulai = rs.getTime("jam_mulai").toLocalTime().getHour();
+                    int selesai = rs.getTime("jam_selesai").toLocalTime().getHour();
+                    for (int jam = mulai; jam < selesai; jam++) {
+                        terisi.add(jam);
+                    }
+                }
+            }
+            return terisi;
+        } catch (SQLException e) {
+            throw new DAOException(PESAN_KONEKSI, e);
+        }
+    }
+
+    @Override
+    public List<RingkasanBooking> daftarByPelanggan(int idPelanggan) throws DAOException {
+        String sql = SQL_RINGKASAN + " AND b.id_pelanggan = ? ORDER BY b.tanggal_main DESC, b.jam_mulai DESC LIMIT 100";
+        try (Connection c = KoneksiDB.buka(); PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setInt(1, idPelanggan);
+            List<RingkasanBooking> hasil = new ArrayList<>();
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    hasil.add(new RingkasanBooking(rs.getInt("id_booking"), rs.getString("kode_booking"),
+                            rs.getString("nama_pelanggan"), rs.getString("nama_lapangan"),
+                            rs.getDate("tanggal_main").toLocalDate(), rs.getTime("jam_mulai").toLocalTime(),
+                            rs.getTime("jam_selesai").toLocalTime(), rs.getBigDecimal("total_biaya"),
+                            StatusBooking.valueOf(rs.getString("status")),
+                            SumberBooking.valueOf(rs.getString("sumber")),
+                            rs.getTimestamp("batas_dp").toLocalDateTime()));
+                }
+            }
+            return hasil;
+        } catch (SQLException e) {
+            throw new DAOException(PESAN_KONEKSI, e);
+        }
+    }
+
+    @Override
+    public boolean batalkanMenungguDp(int idBooking, String alasan, boolean otomatis) throws DAOException {
+        try (Connection c = KoneksiDB.buka()) {
+            c.setAutoCommit(false);
+            try (PreparedStatement ubah = c.prepareStatement(SQL_BATAL_STATUS);
+                 PreparedStatement catat = c.prepareStatement(SQL_BATAL_CATAT)) {
+                ubah.setInt(1, idBooking);
+                if (ubah.executeUpdate() != 1) {          // status sudah berubah: jangan menulis apa pun
+                    c.rollback();
+                    return false;
+                }
+                catat.setInt(1, idBooking);
+                catat.setString(2, alasan);
+                catat.setBoolean(3, otomatis);
+                catat.executeUpdate();
+                c.commit();                                  // status dan catatan pembatalan bersama-sama
+                return true;
+            } catch (SQLException e) {
+                c.rollback();
+                throw new DAOException("Pembatalan gagal. Tidak ada data yang berubah.", e);
+            }
         } catch (SQLException e) {
             throw new DAOException(PESAN_KONEKSI, e);
         }
