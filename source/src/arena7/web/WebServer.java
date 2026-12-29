@@ -4,6 +4,13 @@ import arena7.dao.PelangganDAO;
 import arena7.dao.impl.PelangganAkunDAOImpl;
 import arena7.dao.impl.PelangganDAOImpl;
 import arena7.service.PelangganAuthService;
+import arena7.dao.BookingDAO;
+import arena7.dao.impl.BookingDAOImpl;
+import arena7.dao.impl.LapanganDAOImpl;
+import arena7.dao.impl.TarifDAOImpl;
+import arena7.service.BookingService;
+import arena7.service.KetersediaanService;
+import arena7.service.LapanganService;
 
 import com.sun.net.httpserver.HttpServer;
 
@@ -21,6 +28,9 @@ import java.util.concurrent.ThreadFactory;
 public class WebServer {
 
     private final PelangganAuthService auth;
+    private final BookingService bookingService;
+    private final LapanganService lapanganService;
+    private final KetersediaanService ketersediaan;
 
     private HttpServer server;
     private ExecutorService pool;
@@ -28,6 +38,10 @@ public class WebServer {
     public WebServer() {
         PelangganDAO pelangganDAO = new PelangganDAOImpl();
         this.auth = new PelangganAuthService(pelangganDAO, new PelangganAkunDAOImpl());
+        BookingDAO bookingDAO = new BookingDAOImpl();
+        this.bookingService = new BookingService(bookingDAO, new TarifDAOImpl());
+        this.lapanganService = new LapanganService(new LapanganDAOImpl());
+        this.ketersediaan = new KetersediaanService(new LapanganDAOImpl(), bookingDAO, new TarifDAOImpl());
     }
 
     /**
@@ -45,6 +59,10 @@ public class WebServer {
         pasang(baru, new DaftarHandler(sesi, auth));
         pasang(baru, new MasukHandler(sesi, auth, pembatas));
         pasang(baru, new KeluarHandler(sesi));
+        pasang(baru, new JadwalHandler(sesi, ketersediaan));
+        pasang(baru, new BookingHandler(sesi, bookingService, lapanganService));
+        pasang(baru, new RiwayatHandler(sesi, bookingService));
+        pasang(baru, new BatalHandler(sesi, bookingService));
         pool = Executors.newFixedThreadPool(8, new ThreadFactory() {
             private int nomor = 0;
             @Override

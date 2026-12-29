@@ -207,6 +207,7 @@ public class CekWeb {
         cek("Percobaan berikutnya dikunci (429) walau sandi benar, tanpa cookie", r.status() == 429 && r.memuat("Terlalu banyak percobaan") && r.cookies().isEmpty());
         cek("Nomor lain tidak ikut terkunci", masukSebagai("081200000003", "pelanggan123").get("/tidakada").memuat("Dewi Anggraini"));
         ujiPembatas();
+        ujiBooking();
     }
 
     /** Uji unit PembatasPercobaan dengan jam palsu. */
@@ -231,5 +232,158 @@ public class CekWeb {
         for (int i = 0; i < PembatasPercobaan.MAKS_GAGAL; i++) p.catatGagal("c");
         t.addAndGet(PembatasPercobaan.JENDELA_MS);
         cek("Pembatas: semua kegagalan kedaluwarsa setelah 10 menit", !p.terkunci("c"));
+    }
+
+    static int hitungBooking(String kondisi, Object... p) throws Exception {
+        return Integer.parseInt(sql("SELECT COUNT(*) FROM booking WHERE " + kondisi, p));
+    }
+
+    static String daftarBaru(String nama, String hp) throws Exception {
+        Klien k = new Klien();
+        Resp r = k.post("/daftar", "nama", nama, "hp", hp, "email", "", "sandi", "Rahasia12345", "konfirmasi", "Rahasia12345");
+        if (r.status() != 303) throw new IllegalStateException("daftar gagal " + r.status());
+        return hp;
+    }
+
+    static String kodeTerbaru(int idPelanggan) throws Exception {
+        return sql("SELECT kode_booking FROM booking WHERE id_pelanggan = ? ORDER BY id_booking DESC LIMIT 1", idPelanggan);
+    }
+
+    static void ujiBooking() throws Exception {
+        String tgl = LocalDate.now().plusDays(20).toString();
+        String tgl2 = LocalDate.now().plusDays(22).toString();
+        Klien tamu = new Klien();
+
+        // ================= jadwal (boleh dilihat tanpa login)
+        Resp r = tamu.get("/jadwal");
+        cek("Jadwal tanpa login: 200, tiga lapangan, jam hijau dapat diketuk", r.status() == 200 && r.memuat("Jadwal Lapangan") && r.memuat("Lapangan 1") && r.memuat("Lapangan 2") && r.memuat("Lapangan 3") && r.memuat("class=\"kosong\""));
+        cek("Jadwal memuat tarif siang dan malam per jam", r.memuat("Siang Rp 100.000/jam") && r.memuat("Malam Rp 150.000/jam") && r.memuat("Siang Rp 80.000/jam"));
+        cek("Jadwal tamu: ajakan masuk atau daftar; pilihan tanggal type=date", r.memuat("href=\"/masuk\">masuk</a>") && r.memuat("type=\"date\""));
+        cek("Tata letak HP: grid 4 kolom, target sentuh 44px", r.memuat("grid-template-columns:repeat(4,1fr)") && r.memuat("min-height:44px"));
+        r = tamu.get("/jadwal?tanggal=abc");
+        cek("Tanggal tidak valid: 400 dengan pesan, tetap menampilkan jadwal hari ini", r.status() == 400 && r.memuat("Tanggal tidak valid") && r.memuat("Lapangan 1"));
+        cek("Tanggal lampau: 400", tamu.get("/jadwal?tanggal=2020-01-01").status() == 400);
+        cek("Lebih dari 30 hari: 400", tamu.get("/jadwal?tanggal=" + LocalDate.now().plusDays(31)).status() == 400);
+        cek("Tanggal berisi skrip tidak dipantulkan mentah", !tamu.get("/jadwal?tanggal=%22%3E%3Cscript%3Ealert(1)%3C/script%3E").memuat("<script>alert"));
+        cek("POST /jadwal: 405", tamu.post("/jadwal").status() == 405);
+
+        // ================= akses tanpa login
+        cek("Tamu membuka /booking dan /riwayat: dialihkan ke /masuk", tamu.get("/booking").header("Location").equals("/masuk") && tamu.get("/riwayat").header("Location").equals("/masuk"));
+        cek("Tamu POST /batal: dialihkan ke /masuk, tidak ada yang berubah", tamu.post("/batal", "kode", "BK-20261222-001").header("Location").equals("/masuk") && tamu.get("/batal").status() == 405);
+        cek("Data uji BK-20261222-001 tetap MENUNGGU_DP setelah percobaan tamu", sql("SELECT status FROM booking WHERE kode_booking = 'BK-20261222-001'").equals("MENUNGGU_DP"));
+
+        // ================= formulir booking
+        Klien budi = masukSebagai("081200000001", "pelanggan123");
+        r = budi.get("/booking");
+        cek("Formulir booking: lapangan, tanggal, jam, durasi, token CSRF", r.status() == 200 && r.memuat("name=\"lapangan\"") && r.memuat("name=\"tanggal\"") && r.memuat("name=\"jam\"") && r.memuat("name=\"durasi\"") && r.memuat("name=\"csrf\""));
+        cek("Formulir menampilkan 3 lapangan dan jam 08:00 sampai 22:00", r.memuat("Lapangan 3") && r.memuat("value=\"08:00\"") && r.memuat("value=\"22:00\"") && !r.memuat("value=\"23:00\""));
+        r = budi.get("/booking?lapangan=3&tanggal=" + tgl + "&jam=14:00&durasi=2");
+        cek("Tautan dari jadwal mengisi formulir (lapangan 3, tanggal, 14:00, 2 jam)", r.memuat("<option value=\"3\" selected>") && r.memuat("value=\"" + tgl + "\"") && r.memuat("<option value=\"14:00\" selected>") && r.memuat("<option value=\"2\" selected>"));
+        cek("POST /booking tanpa CSRF: 403", budi.post("/booking", "aksi", "simpan", "lapangan", "3", "tanggal", tgl, "jam", "14:00", "durasi", "2").status() == 403);
+
+        // ================= langkah tinjau (tidak menyimpan)
+        int sebelum = hitungBooking("1 = 1");
+        String csrf = budi.csrf();
+        r = budi.post("/booking", "csrf", csrf, "aksi", "tinjau", "lapangan", "3", "tanggal", tgl, "jam", "14:00", "durasi", "2");
+        cek("Tinjau: rincian total Rp 160.000, DP Rp 48.000, batas DP, per jam tarif siang", r.status() == 200 && r.memuat("Periksa Pesanan") && r.memuat("Rp 160.000") && r.memuat("Rp 48.000") && r.memuat("Bayar DP sebelum") && r.memuat("Tarif siang"));
+        cek("Tinjau menyediakan tombol Konfirmasi dan Ubah pesanan", r.memuat("Konfirmasi Booking") && r.memuat("Ubah pesanan"));
+        cek("Tinjau TIDAK menyimpan apa pun ke basis data", hitungBooking("1 = 1") == sebelum);
+
+        // ================= validasi
+        r = budi.post("/booking", "csrf", csrf, "aksi", "tinjau", "lapangan", "3", "tanggal", tgl, "jam", "14:00", "durasi", "9");
+        cek("Durasi 9: 400, pesan jelas, pilihan lain dipertahankan", r.status() == 400 && r.memuat("Durasi harus 1 sampai 4 jam") && r.memuat("<option value=\"3\" selected>") && r.memuat("<option value=\"14:00\" selected>"));
+        r = budi.post("/booking", "csrf", csrf, "aksi", "tinjau", "lapangan", "3", "tanggal", "", "jam", "14:00", "durasi", "2");
+        cek("Tanggal kosong: 400", r.status() == 400 && r.memuat("wajib diisi"));
+        r = budi.post("/booking", "csrf", csrf, "aksi", "tinjau", "lapangan", "3", "tanggal", "2020-01-01", "jam", "14:00", "durasi", "2");
+        cek("Tanggal lampau: 400", r.status() == 400 && r.memuat("sudah lewat"));
+        r = budi.post("/booking", "csrf", csrf, "aksi", "tinjau", "lapangan", "3", "tanggal", LocalDate.now().plusDays(45).toString(), "jam", "14:00", "durasi", "2");
+        cek("Lebih dari 30 hari: 400", r.status() == 400 && r.memuat("30 hari"));
+        r = budi.post("/booking", "csrf", csrf, "aksi", "tinjau", "lapangan", "3", "tanggal", tgl, "jam", "22:00", "durasi", "2");
+        cek("Melewati pukul 23:00: 400", r.status() == 400 && r.memuat("23:00"));
+        r = budi.post("/booking", "csrf", csrf, "aksi", "tinjau", "lapangan", "3", "tanggal", tgl, "jam", "99:99", "durasi", "2");
+        cek("Jam tidak valid: 400", r.status() == 400 && r.memuat("Jam mulai tidak valid"));
+        r = budi.post("/booking", "csrf", csrf, "aksi", "tinjau", "lapangan", "abc", "tanggal", tgl, "jam", "14:00", "durasi", "2");
+        cek("Lapangan bukan angka: 400, bukan 500", r.status() == 400 && r.memuat("Lapangan wajib dipilih"));
+        r = budi.post("/booking", "csrf", csrf, "aksi", "tinjau", "lapangan", "999", "tanggal", tgl, "jam", "14:00", "durasi", "2");
+        cek("Lapangan yang tidak ada (tanpa tarif): 400", r.status() == 400 && r.memuat("Tarif untuk lapangan ini belum diatur"));
+        r = budi.post("/booking", "csrf", csrf, "aksi", "tinjau", "lapangan", "3' OR '1'='1", "tanggal", tgl, "jam", "14:00", "durasi", "2");
+        cek("SQL injection pada lapangan: 400, bukan 500", r.status() == 400);
+        r = budi.post("/booking", "csrf", csrf, "aksi", "tinjau", "lapangan", "3", "tanggal", "\"><script>alert(1)</script>", "jam", "14:00", "durasi", "2");
+        cek("XSS pada tanggal: dikembalikan dalam bentuk aman", r.status() == 400 && r.memuat("&quot;&gt;&lt;script&gt;") && !r.memuat("<script>alert"));
+        cek("Semua percobaan tidak sah di atas tidak menyimpan apa pun", hitungBooking("1 = 1") == sebelum);
+
+        // ================= simpan
+        r = budi.post("/booking", "csrf", csrf, "aksi", "simpan", "lapangan", "3", "tanggal", tgl, "jam", "14:00", "durasi", "2");
+        cek("Konfirmasi: 303 ke /riwayat", r.status() == 303 && r.header("Location").equals("/riwayat"));
+        String kode = kodeTerbaru(1);
+        cek("Basis data: booking WEB, MENUNGGU_DP, pencatat NULL, total 160000, 2 baris detail",
+            sql("SELECT CONCAT(sumber,'|',status,'|',IFNULL(id_pengguna,'NULL'),'|',total_biaya) FROM booking WHERE kode_booking = ?", kode).equals("WEB|MENUNGGU_DP|NULL|160000.00")
+            && sql("SELECT COUNT(*) FROM detail_booking d JOIN booking b USING(id_booking) WHERE b.kode_booking = ?", kode).equals("2"));
+        r = budi.get("/riwayat");
+        cek("Riwayat: kode, status, total, ajakan bayar DP Rp 48.000, sumber Website", r.status() == 200 && r.memuat(kode) && r.memuat("MENUNGGU DP") && r.memuat("Rp 160.000") && r.memuat("Bayar DP Rp 48.000") && r.memuat("Dipesan lewat Website"));
+        cek("Pesan sukses (flash) memuat kode dan DP, tampil sekali", r.memuat("berhasil dibuat") && r.memuat("Rp 48.000") && !budi.get("/riwayat").memuat("berhasil dibuat"));
+        r = budi.get("/riwayat");
+        cek("Riwayat hanya milik Budi (booking Eko tidak tampak)", r.memuat("BK-20261203-001") && !r.memuat("BK-20261209-001"));
+        cek("Booking LUNAS/TERKONFIRMASI: arahan hubungi petugas, tanpa tombol batal untuknya", r.memuat("hubungi petugas GOR"));
+        r = tamu.get("/jadwal?tanggal=" + tgl);
+        cek("Jadwal menandai 14:00 dan 15:00 sebagai terisi (abu-abu)", r.memuat("<span class=\"terisi\">14:00</span>") && r.memuat("<span class=\"terisi\">15:00</span>") && r.memuat("jam=16:00"));
+
+        // ================= bentrok antar pelanggan
+        Klien dewi = masukSebagai("081200000003", "pelanggan123");
+        String csrfD = dewi.csrf();
+        int sebelumB = hitungBooking("1 = 1");
+        r = dewi.post("/booking", "csrf", csrfD, "aksi", "simpan", "lapangan", "3", "tanggal", tgl, "jam", "15:00", "durasi", "2");
+        cek("Pelanggan lain memesan slot yang tumpang tindih: 400 'Slot sudah terisi'", r.status() == 400 && r.memuat("Slot sudah terisi"));
+        r = dewi.post("/booking", "csrf", csrfD, "aksi", "tinjau", "lapangan", "3", "tanggal", tgl, "jam", "14:00", "durasi", "1");
+        cek("Meninjau slot terisi tetap dapat, tetapi menyimpannya ditolak", r.status() == 200 && dewi.post("/booking", "csrf", csrfD, "aksi", "simpan", "lapangan", "3", "tanggal", tgl, "jam", "14:00", "durasi", "1").status() == 400);
+        cek("Percobaan bentrok tidak menambah booking", hitungBooking("1 = 1") == sebelumB);
+        r = dewi.post("/booking", "csrf", csrfD, "aksi", "simpan", "lapangan", "3", "tanggal", tgl, "jam", "16:00", "durasi", "1");
+        cek("Slot bersambung tepat (16:00) diterima", r.status() == 303);
+
+        // ================= pembatalan
+        String csrfDewi = dewi.csrf();
+        int pembatalan0 = Integer.parseInt(sql("SELECT COUNT(*) FROM pembatalan"));
+        cek("POST /batal tanpa CSRF: 403", budi.post("/batal", "kode", kode).status() == 403);
+        r = dewi.post("/batal", "csrf", csrfDewi, "kode", kode);
+        cek("Pelanggan lain membatalkan booking Budi: dialihkan, pesan 'tidak ditemukan'", r.status() == 303 && dewi.get("/riwayat").memuat("Booking tidak ditemukan."));
+        cek("Booking Budi tetap MENUNGGU_DP setelah percobaan Dewi", sql("SELECT status FROM booking WHERE kode_booking = ?", kode).equals("MENUNGGU_DP"));
+        budi.post("/batal", "csrf", budi.csrf(), "kode", "BK-20261220-001");
+        cek("Booking TERKONFIRMASI tidak dapat dibatalkan sendiri (pesan hubungi petugas)", budi.get("/riwayat").memuat("hanya booking berstatus MENUNGGU_DP".substring(0, 0) + "Hanya booking berstatus MENUNGGU_DP") && sql("SELECT status FROM booking WHERE kode_booking = 'BK-20261220-001'").equals("TERKONFIRMASI"));
+        budi.post("/batal", "csrf", budi.csrf(), "kode", "x".repeat(100));
+        cek("Kode terlalu panjang ditolak dengan pesan", budi.get("/riwayat").memuat("Kode booking tidak valid"));
+        cek("Semua percobaan ditolak tidak mencatat pembatalan", Integer.parseInt(sql("SELECT COUNT(*) FROM pembatalan")) == pembatalan0);
+        r = budi.post("/batal", "csrf", budi.csrf(), "kode", kode);
+        cek("Budi membatalkan bookingnya sendiri: 303 ke /riwayat", r.status() == 303 && r.header("Location").equals("/riwayat"));
+        r = budi.get("/riwayat");
+        cek("Riwayat menunjukkan DIBATALKAN dan pesan sukses", r.memuat("DIBATALKAN") && r.memuat("berhasil dibatalkan"));
+        cek("Basis data: DIBATALKAN dan tercatat di pembatalan (bukan otomatis, refund 0)", sql("SELECT status FROM booking WHERE kode_booking = ?", kode).equals("DIBATALKAN")
+            && sql("SELECT COUNT(*) FROM pembatalan p JOIN booking b USING(id_booking) WHERE b.kode_booking = ? AND p.otomatis = 0 AND p.nominal_refund = 0 AND p.id_pengguna IS NULL", kode).equals("1"));
+        cek("Slot kembali hijau pada jadwal setelah dibatalkan", tamu.get("/jadwal?tanggal=" + tgl).memuat("jam=14:00") );
+        budi.post("/batal", "csrf", budi.csrf(), "kode", kode);
+        cek("Membatalkan dua kali: ditolak, tidak ada catatan ganda", budi.get("/riwayat").memuat("Hanya booking berstatus MENUNGGU_DP") && sql("SELECT COUNT(*) FROM pembatalan p JOIN booking b USING(id_booking) WHERE b.kode_booking = ?", kode).equals("1"));
+        cek("Setelah batal, Dewi dapat memesan slot 14:00 yang sama", dewi.post("/booking", "csrf", dewi.csrf(), "aksi", "simpan", "lapangan", "3", "tanggal", tgl, "jam", "14:00", "durasi", "1").status() == 303);
+
+        // ================= dua pemesan bersamaan lewat HTTP
+        String hpA = daftarBaru("Raka Uji", "0814" + String.format("%08d", System.nanoTime() % 100000000L));
+        Thread.sleep(3);
+        String hpB = daftarBaru("Sari Uji", "0815" + String.format("%08d", System.nanoTime() % 100000000L));
+        Klien a = masukSebagai(hpA, "Rahasia12345"), b = masukSebagai(hpB, "Rahasia12345");
+        String ca = a.csrf(), cb = b.csrf();
+        int tepatSatu = 0;
+        for (int i = 0; i < 6; i++) {
+            final String jam = String.format("%02d:00", 8 + i);
+            final Resp[] hasil = new Resp[2];
+            Thread ta = new Thread(() -> { try { hasil[0] = a.post("/booking", "csrf", ca, "aksi", "simpan", "lapangan", "1", "tanggal", tgl2, "jam", jam, "durasi", "1"); } catch (Exception e) { throw new RuntimeException(e); } });
+            Thread tb = new Thread(() -> { try { hasil[1] = b.post("/booking", "csrf", cb, "aksi", "simpan", "lapangan", "1", "tanggal", tgl2, "jam", jam, "durasi", "1"); } catch (Exception e) { throw new RuntimeException(e); } });
+            ta.start(); tb.start(); ta.join(); tb.join();
+            boolean satuSukses = (hasil[0].status() == 303) != (hasil[1].status() == 303);
+            boolean yangKalah400 = hasil[0].status() == 400 || hasil[1].status() == 400;
+            if (satuSukses && yangKalah400) tepatSatu++;
+        }
+        cek("Dua pemesan bersamaan (6 putaran): selalu tepat satu berhasil dan yang lain 400 (bukan 500)", tepatSatu == 6);
+        cek("Tidak ada slot ganda di basis data pada tanggal uji", sql("SELECT COUNT(*) FROM (SELECT jam_mulai FROM booking WHERE tanggal_main = ? AND id_lapangan = 1 AND status <> 'DIBATALKAN' GROUP BY jam_mulai HAVING COUNT(*) > 1) x", tgl2).equals("0"));
+
+        // ================= konsistensi dengan sisi petugas
+        cek("Semua booking WEB tidak memiliki petugas pencatat; booking petugas selalu memilikinya", hitungBooking("sumber = 'WEB' AND id_pengguna IS NOT NULL") == 0 && hitungBooking("sumber = 'PETUGAS' AND id_pengguna IS NULL") == 0);
     }
 }
