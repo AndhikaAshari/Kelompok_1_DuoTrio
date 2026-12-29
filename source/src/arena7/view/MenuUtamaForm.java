@@ -55,6 +55,8 @@ public class MenuUtamaForm extends JFrame {
     private void bukaModul(Fitur f) {
         if (f == Fitur.BOOKING) {
             new BookingForm(pengguna).setVisible(true);
+        } else if (f == Fitur.SERVER_WEB) {
+            new ServerWebForm().setVisible(true);
         } else {
             JOptionPane.showMessageDialog(this, "Modul \"" + f.getLabel() + "\" belum tersedia.",
                     "Belum tersedia", JOptionPane.INFORMATION_MESSAGE);

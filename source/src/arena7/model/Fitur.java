@@ -7,7 +7,8 @@ public enum Fitur {
     PEMBATALAN("Pembatalan & Refund"),
     LAPORAN("Laporan"),
     MASTER_DATA("Data Master"),
-    KELOLA_PENGGUNA("Kelola Pengguna");
+    KELOLA_PENGGUNA("Kelola Pengguna"),
+    SERVER_WEB("Server Web Pelanggan");
 
     private final String label;
 

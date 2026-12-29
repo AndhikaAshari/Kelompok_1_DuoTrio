@@ -1,7 +1,8 @@
 # Arena 7 - Sistem Penyewaan Lapangan Futsal
 
 Proyek Akhir **IF21W0508 - Praktikum Pemrograman II** (Studi kasus SK-10).
-Aplikasi desktop Java Swing untuk GOR "Arena 7": booking lapangan, DP, pelunasan, dan pembatalan/refund.
+Aplikasi desktop Java Swing untuk GOR "Arena 7" (petugas dan admin): booking lapangan, DP, pelunasan, dan pembatalan/refund.
+Pelanggan memesan lapangan sendiri lewat website yang dapat dibuka di HP.
 
 ## Anggota Kelompok 1 - Kelas B
 | No | NIM | Nama | Username GitHub |
@@ -42,6 +43,24 @@ Aplikasi desktop Java Swing untuk GOR "Arena 7": booking lapangan, DP, pelunasan
 
 Menambah pengguna baru: `java -cp out arena7.util.PasswordUtil <sandi>` mencetak `salt` dan `password_hash` untuk `INSERT INTO pengguna`.
 
+## Website Pelanggan (HP)
+Pelanggan melihat jadwal, mendaftar, memesan lapangan, melihat riwayat, dan membatalkan booking yang belum dibayar DP
+lewat browser HP. Website memakai server HTTP bawaan JDK (`com.sun.net.httpserver`), tanpa library tambahan, dan
+berjalan di dalam aplikasi Swing.
+
+1. Login ke aplikasi Swing sebagai **admin**, lalu klik **Server Web Pelanggan** dan **Mulai Server** (port 8080).
+2. Form menampilkan alamat seperti `http://192.168.1.10:8080/`. Buka alamat itu di browser HP yang terhubung ke
+   Wi-Fi yang sama dengan komputer. Izinkan Java pada Windows Firewall (jaringan privat) bila diminta.
+3. Pembayaran DP dan pelunasan tetap dicatat petugas di aplikasi Swing. Booking dari website ditandai sumber *Website*.
+
+| Nomor HP (username) | Kata sandi | Nama |
+|---|---|---|
+| 081200000001 | pelanggan123 | Budi Santoso |
+| 081200000002 | pelanggan123 | Citra Lestari |
+| 081200000003 | pelanggan123 | Dewi Anggraini |
+
+Pelanggan baru mendaftar sendiri di halaman Daftar. Rincian rute, keamanan, dan keterbatasan: `dokumen/web_pelanggan.md`.
+
 ## Struktur Proyek
 ```
 source/src/arena7/
@@ -52,6 +71,7 @@ source/src/arena7/
   view/     form Swing (tanpa SQL)
   util/     konfigurasi, koneksi, hash sandi
   report/   laporan dan cetak (Tahap 2)
+  web/      website pelanggan: server HTTP, sesi, halaman HTML ramah HP
 database/   schema.sql, data_uji.sql
 config/     db.properties.example
 dokumen/    diagram, rancangan, laporan
@@ -64,8 +84,12 @@ Berkas uji ada di `source/test/` (tanpa library uji, dijalankan dari folder `sou
 | `CekModelBooking` | 35 pengecekan model Booking, Tarif, status, bentrok | Tidak |
 | `CekBookingService` | 68 pengecekan validasi, bentrok, transaksi, pencarian | Ya (menambah data) |
 | `CekBalapanBooking` | Dua penyimpanan bersamaan pada slot yang sama | Ya (menambah data) |
+| `CekAkunPelanggan` | Pendaftaran dan login pelanggan, hash sandi, validasi | Ya (menambah data) |
+| `CekBookingPelanggan` | Ketersediaan jadwal, booking WEB, riwayat, pembatalan sendiri | Ya (menambah data) |
+| `CekWebDasar` | Pengaman HTML, penguraian formulir, sesi, kerangka halaman | Tidak |
+| `CekWeb` | Website dari ujung ke ujung lewat HTTP sungguhan (JDK 11+) | Ya (menambah data) |
 
-Dua uji terakhir mengubah data: impor ulang `schema.sql` dan `data_uji.sql` setelahnya.
+Uji yang bertanda *menambah data* mengubah isi tabel: impor ulang `schema.sql` dan `data_uji.sql` sebelum tiap uji dan setelahnya.
 ```
 javac -cp "out;lib/*" -d out test/*.java
 java  -cp "out;lib/*" CekModelBooking
@@ -73,5 +97,5 @@ java  -cp "out;lib/*" CekModelBooking
 (Linux/macOS: ganti `;` dengan `:`.)
 
 ## Status
-- Selesai: skema dan data uji, login (F1), modul booking (proses 1) dengan deteksi bentrok dan tarif siang/malam, pencarian pelanggan dan booking (F5).
+- Selesai: skema dan data uji, login (F1), modul booking (proses 1) dengan deteksi bentrok dan tarif siang/malam, pencarian pelanggan dan booking (F5), website pelanggan (daftar, jadwal, booking, riwayat, batal).
 - Berikutnya: pembayaran, DP, pelunasan, dan pembatalan otomatis; lalu pembatalan, refund, dan laporan.
