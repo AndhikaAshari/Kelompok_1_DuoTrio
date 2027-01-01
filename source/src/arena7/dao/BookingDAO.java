@@ -49,4 +49,10 @@ public interface BookingDAO {
      * @return false bila status booking sudah bukan MENUNGGU_DP (tidak ada yang diubah)
      */
     boolean batalkanMenungguDp(int idBooking, String alasan, boolean otomatis) throws DAOException;
+
+    /**
+     * Pembatalan otomatis (AB-06): semua booking MENUNGGU_DP yang batas DP-nya lewat.
+     * @return jumlah booking yang dibatalkan
+     */
+    int batalkanKedaluwarsa(java.time.LocalDateTime sekarang) throws DAOException;
 }

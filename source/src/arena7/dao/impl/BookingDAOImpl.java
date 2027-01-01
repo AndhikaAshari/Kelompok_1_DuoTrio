@@ -348,4 +348,27 @@ public class BookingDAOImpl implements BookingDAO {
             throw new DAOException(PESAN_KONEKSI, e);
         }
     }
+
+    @Override
+    public int batalkanKedaluwarsa(java.time.LocalDateTime sekarang) throws DAOException {
+        String sql = "SELECT id_booking FROM booking WHERE status = 'MENUNGGU_DP' AND batas_dp < ?";
+        List<Integer> daftar = new ArrayList<>();
+        try (Connection c = KoneksiDB.buka(); PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setTimestamp(1, Timestamp.valueOf(sekarang));
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    daftar.add(rs.getInt(1));
+                }
+            }
+        } catch (SQLException e) {
+            throw new DAOException(PESAN_KONEKSI, e);
+        }
+        int jumlah = 0;
+        for (int id : daftar) {
+            if (batalkanMenungguDp(id, "Otomatis: DP tidak dibayar sampai batas waktu", true)) {
+                jumlah++;
+            }
+        }
+        return jumlah;
+    }
 }
