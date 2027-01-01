@@ -57,6 +57,8 @@ public class MenuUtamaForm extends JFrame {
             new BookingForm(pengguna).setVisible(true);
         } else if (f == Fitur.PEMBAYARAN) {
             new PembayaranForm(pengguna).setVisible(true);
+        } else if (f == Fitur.PEMBATALAN) {
+            new PembatalanForm(pengguna).setVisible(true);
         } else if (f == Fitur.SERVER_WEB) {
             new ServerWebForm().setVisible(true);
         } else {
