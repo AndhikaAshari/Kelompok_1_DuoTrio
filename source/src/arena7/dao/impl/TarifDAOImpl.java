@@ -19,7 +19,8 @@ import java.util.List;
 public class TarifDAOImpl implements TarifDAO {
 
     private static final String SQL_TARIF =
-            "SELECT jenis, harga_per_jam FROM tarif WHERE id_lapangan = ? ORDER BY jam_mulai";
+            "SELECT t.jenis, t.harga_per_jam FROM tarif t JOIN lapangan l ON l.id_lapangan = t.id_lapangan "
+            + "WHERE t.id_lapangan = ? AND l.aktif = 1 ORDER BY t.jam_mulai";
 
     @Override
     public List<Tarif> daftarTarif(int idLapangan) throws DAOException {
