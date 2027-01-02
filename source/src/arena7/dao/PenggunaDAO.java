@@ -10,4 +10,13 @@ public interface PenggunaDAO {
      * @return Pengguna (Admin/Petugas) bila cocok dan aktif, atau null bila gagal.
      */
     Pengguna autentikasi(String username, String sandi) throws DAOException;
+
+    /** Daftar {id, username, namaLengkap, peran, aktif} tanpa data sandi. */
+    java.util.List<Object[]> daftar() throws DAOException;
+
+    boolean adaUsername(String username) throws DAOException;
+
+    void tambah(String username, String hash, String salt, String nama, String peran) throws DAOException;
+
+    void ubahAktif(int idPengguna, boolean aktif) throws DAOException;
 }

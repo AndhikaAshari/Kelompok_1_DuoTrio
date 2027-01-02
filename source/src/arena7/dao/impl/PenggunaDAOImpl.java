@@ -38,4 +38,64 @@ public class PenggunaDAOImpl implements PenggunaDAO {
                     + "dan db.properties benar.", e);
         }
     }
+
+    private static final String SQL_DAFTAR =
+            "SELECT id_pengguna, username, nama_lengkap, peran, aktif FROM pengguna ORDER BY username";
+    private static final String SQL_ADA = "SELECT 1 FROM pengguna WHERE username = ?";
+    private static final String SQL_TAMBAH =
+            "INSERT INTO pengguna (username, password_hash, salt, nama_lengkap, peran) VALUES (?, ?, ?, ?, ?)";
+    private static final String SQL_AKTIF = "UPDATE pengguna SET aktif = ? WHERE id_pengguna = ?";
+
+    @Override
+    public java.util.List<Object[]> daftar() throws DAOException {
+        try (Connection c = KoneksiDB.buka();
+             PreparedStatement ps = c.prepareStatement(SQL_DAFTAR);
+             ResultSet rs = ps.executeQuery()) {
+            java.util.List<Object[]> hasil = new java.util.ArrayList<>();
+            while (rs.next()) {
+                hasil.add(new Object[]{rs.getInt(1), rs.getString(2), rs.getString(3), rs.getString(4),
+                        rs.getBoolean(5)});
+            }
+            return hasil;
+        } catch (SQLException e) {
+            throw new DAOException("Tidak dapat membaca data pengguna.", e);
+        }
+    }
+
+    @Override
+    public boolean adaUsername(String username) throws DAOException {
+        try (Connection c = KoneksiDB.buka(); PreparedStatement ps = c.prepareStatement(SQL_ADA)) {
+            ps.setString(1, username);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        } catch (SQLException e) {
+            throw new DAOException("Tidak dapat memeriksa username.", e);
+        }
+    }
+
+    @Override
+    public void tambah(String username, String hash, String salt, String nama, String peran) throws DAOException {
+        try (Connection c = KoneksiDB.buka(); PreparedStatement ps = c.prepareStatement(SQL_TAMBAH)) {
+            ps.setString(1, username);
+            ps.setString(2, hash);
+            ps.setString(3, salt);
+            ps.setString(4, nama);
+            ps.setString(5, peran);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new DAOException("Pengguna gagal disimpan.", e);
+        }
+    }
+
+    @Override
+    public void ubahAktif(int idPengguna, boolean aktif) throws DAOException {
+        try (Connection c = KoneksiDB.buka(); PreparedStatement ps = c.prepareStatement(SQL_AKTIF)) {
+            ps.setBoolean(1, aktif);
+            ps.setInt(2, idPengguna);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new DAOException("Status pengguna gagal diubah.", e);
+        }
+    }
 }

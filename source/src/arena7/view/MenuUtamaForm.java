@@ -9,7 +9,7 @@ import java.awt.*;
 /**
  * Menu utama. Tombol dibuat dari Pengguna.getHakAkses() sehingga tampilan
  * berbeda untuk Admin dan Petugas tanpa percabangan if peran (polimorfisme).
- * Modul tiap fitur dihubungkan satu per satu seiring selesainya pengerjaan.
+ * Setiap Fitur membuka satu form modul.
  */
 public class MenuUtamaForm extends JFrame {
 
@@ -63,11 +63,10 @@ public class MenuUtamaForm extends JFrame {
             new LaporanForm().setVisible(true);
         } else if (f == Fitur.MASTER_DATA) {
             new DataMasterForm().setVisible(true);
+        } else if (f == Fitur.KELOLA_PENGGUNA) {
+            new PenggunaForm(pengguna).setVisible(true);
         } else if (f == Fitur.SERVER_WEB) {
             new ServerWebForm().setVisible(true);
-        } else {
-            JOptionPane.showMessageDialog(this, "Modul \"" + f.getLabel() + "\" belum tersedia.",
-                    "Belum tersedia", JOptionPane.INFORMATION_MESSAGE);
         }
     }
 
