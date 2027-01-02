@@ -64,8 +64,8 @@ F1-F6 pada aplikasi Swing; ia memakai service, DAO, dan basis data yang sama.
 - Pembayaran tidak online; DP dan pelunasan dicatat petugas.
 - Sesi disimpan di memori: server dimatikan berarti semua pelanggan harus masuk lagi.
 - Pembatas percobaan per nomor dapat dipakai untuk mengunci akun orang lain sementara (10 menit).
-- Booking yang DP-nya lewat batas dibatalkan otomatis oleh modul pembayaran (giliran Nazriel); sampai itu ada,
-  riwayat hanya menampilkan peringatan.
+- Booking yang DP-nya lewat batas dibatalkan otomatis oleh aplikasi Swing saat menu pembayaran atau
+  pembatalan dibuka; sebelum itu riwayat hanya menampilkan peringatan.
 - Server web ikut berhenti saat aplikasi Swing ditutup.
 
 ## 8. Pengujian

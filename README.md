@@ -70,7 +70,6 @@ source/src/arena7/
   service/  validasi dan aturan bisnis
   view/     form Swing (tanpa SQL)
   util/     konfigurasi, koneksi, hash sandi
-  report/   laporan dan cetak (Tahap 2)
   web/      website pelanggan: server HTTP, sesi, halaman HTML ramah HP
 database/   schema.sql, data_uji.sql
 config/     db.properties.example
@@ -88,6 +87,10 @@ Berkas uji ada di `source/test/` (tanpa library uji, dijalankan dari folder `sou
 | `CekBookingPelanggan` | Ketersediaan jadwal, booking WEB, riwayat, pembatalan sendiri | Ya (menambah data) |
 | `CekWebDasar` | Pengaman HTML, penguraian formulir, sesi, kerangka halaman | Tidak |
 | `CekWeb` | Website dari ujung ke ujung lewat HTTP sungguhan (JDK 11+) | Ya (menambah data) |
+| `CekPembayaran` | 12 pengecekan DP, pelunasan, pembatalan otomatis | Ya (menambah data) |
+| `CekPembatalan` | 11 pengecekan aturan refund dan pembatalan | Ya (menambah data) |
+| `CekLaporan` | 6 pengecekan angka laporan | Ya (membaca data uji) |
+| `CekDataMaster` | 9 pengecekan lapangan, tarif, pengguna | Ya (menambah data) |
 
 Uji yang bertanda *menambah data* mengubah isi tabel: impor ulang `schema.sql` dan `data_uji.sql` sebelum tiap uji dan setelahnya.
 ```
@@ -96,6 +99,23 @@ java  -cp "out;lib/*" CekModelBooking
 ```
 (Linux/macOS: ganti `;` dengan `:`.)
 
+## Aturan Refund
+Dihitung dari total yang sudah dibayar: dibatalkan minimal 24 jam sebelum main 100%, minimal 3 jam 50%, kurang dari 3 jam 0%.
+Booking yang DP-nya tidak dibayar dalam 2 jam dibatalkan otomatis saat menu pembayaran atau pembatalan dibuka.
+
+## Konsep OOP
+| Konsep | Lokasi |
+|---|---|
+| Enkapsulasi | `model/Booking` (status hanya berubah lewat method yang memeriksa transisi) |
+| Pewarisan | `Pengguna` > `Admin`, `Petugas`; `Pembayaran` > `PembayaranDP`, `Pelunasan`, `Refund`; `PilihBookingForm` > `PembayaranForm`, `PembatalanForm` |
+| Abstraksi | `abstract class Pembayaran`, `Pengguna`, `PilihBookingForm` |
+| Interface | `Tarif`, `JenisLaporan`, semua `*DAO` |
+| Polimorfisme | `PembayaranDAOImpl.bayar(Pembayaran)`, `BookingService.pilihTarif`, `LaporanForm` memanggil `JenisLaporan.susun` |
+
 ## Status
-- Selesai: skema dan data uji, login (F1), modul booking (proses 1) dengan deteksi bentrok dan tarif siang/malam, pencarian pelanggan dan booking (F5), website pelanggan (daftar, jadwal, booking, riwayat, batal).
-- Berikutnya: pembayaran, DP, pelunasan, dan pembatalan otomatis; lalu pembatalan, refund, dan laporan.
+Selesai: login, booking, DP, pelunasan, pembatalan dan refund, pencarian, laporan (pendapatan dan okupansi) dengan
+pratinjau dan cetak, data master lapangan/tarif, kelola pengguna, dan website pelanggan.
+
+## Sumber dan Bantuan
+Sebagian kode, uji, dan dokumentasi modul pembayaran, pembatalan, laporan, data master, dan kelola pengguna disusun
+dengan bantuan AI (Claude, Anthropic).
