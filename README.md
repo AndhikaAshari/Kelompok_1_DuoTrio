@@ -101,7 +101,11 @@ java  -cp "out;lib/*" CekModelBooking
 
 ## Aturan Refund
 Dihitung dari total yang sudah dibayar: dibatalkan minimal 24 jam sebelum main 100%, minimal 3 jam 50%, kurang dari 3 jam 0%.
-Booking yang DP-nya tidak dibayar dalam 2 jam dibatalkan otomatis saat menu pembayaran atau pembatalan dibuka.
+Booking yang DP-nya tidak dibayar dalam 2 jam dibatalkan otomatis saat daftar booking dimuat, booking baru disimpan, atau pembayaran diproses.
+
+## Aplikasi Siap Jalan (dist/)
+`source/build.bat` juga menghasilkan `dist/Arena7.jar` beserta driver di `dist/lib`. Salin
+`dist/config/db.properties.example` menjadi `db.properties`, lalu dari folder `dist` jalankan `java -jar Arena7.jar`.
 
 ## Konsep OOP
 | Konsep | Lokasi |

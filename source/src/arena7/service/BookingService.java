@@ -132,12 +132,14 @@ public class BookingService {
         if (tanggalTeks != null && !tanggalTeks.trim().isEmpty()) {
             tanggal = bacaTanggal(tanggalTeks, "Tanggal pencarian");
         }
+        bookingDAO.batalkanKedaluwarsa(LocalDateTime.now(jam));
         return bookingDAO.cari(k, status, tanggal);
     }
 
     /** Menyimpan rencana setelah memeriksa bentrok. Dipakai oleh jalur petugas dan jalur pelanggan. */
     private RencanaBooking simpanRencana(RencanaBooking rencana) throws ValidasiException, DAOException {
         Booking b = rencana.getBooking();
+        bookingDAO.batalkanKedaluwarsa(LocalDateTime.now(jam));   // slot tanpa DP dilepas lebih dahulu (AB-06)
         if (bookingDAO.adaBentrok(b.getIdLapangan(), b.getTanggalMain(), b.getJamMulai(), b.getJamSelesai())) {
             throw pesanBentrok(b);
         }

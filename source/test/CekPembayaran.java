@@ -39,6 +39,11 @@ public class CekPembayaran {
         cek("DP lewat batas ditolak", ditolak(() -> nanti.bayar(baru, "30000", 2), "sudah lewat"));
         cek("Booking kedaluwarsa dibatalkan otomatis",
                 booking.cariByKode(baru).getStatus() == StatusBooking.DIBATALKAN);
+        String lama = bs.buatBooking(1, 1, "2026-12-29", "10:00", "1", 2).getBooking().getKodeBooking();
+        BookingService telat = new BookingService(booking, new TarifDAOImpl(), Clock.offset(jam, Duration.ofHours(3)));
+        cek("Slot tanpa DP yang kedaluwarsa bisa dipesan lagi",
+                telat.buatBooking(2, 1, "2026-12-29", "10:00", "1", 2).getBooking().getKodeBooking() != null
+                        && booking.cariByKode(lama).getStatus() == StatusBooking.DIBATALKAN);
         System.out.println("Hasil: " + lulus + " lulus, " + gagal + " gagal");
     }
 }

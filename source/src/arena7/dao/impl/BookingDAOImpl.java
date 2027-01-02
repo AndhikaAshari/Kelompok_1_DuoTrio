@@ -106,37 +106,34 @@ public class BookingDAOImpl implements BookingDAO {
 
     @Override
     public void simpan(Booking booking, List<DetailBooking> detail) throws DAOException {
-        try (Connection c = KoneksiDB.buka()) {
-            c.setAutoCommit(false);
-            try {
-                if (bentrok(c, booking.getIdLapangan(), booking.getTanggalMain(), booking.getJamMulai(),
-                        booking.getJamSelesai(), true)) {
-                    throw new SlotBentrokException("Slot lapangan sudah terisi booking lain.");
+        // Deadlock terjadi bila dua pemesan menyimpan bersamaan; MySQL membatalkan satu transaksi.
+        // Transaksi itu diulang, sehingga pemeriksaan bentrok melihat hasil pemenang.
+        for (int percobaan = 1; ; percobaan++) {
+            try (Connection c = KoneksiDB.buka()) {
+                c.setAutoCommit(false);
+                try {
+                    if (bentrok(c, booking.getIdLapangan(), booking.getTanggalMain(), booking.getJamMulai(),
+                            booking.getJamSelesai(), true)) {
+                        throw new SlotBentrokException("Slot lapangan sudah terisi booking lain.");
+                    }
+                    String kode = buatKode(c, booking.getTanggalMain());
+                    int id = sisipHeader(c, booking, kode);
+                    sisipDetail(c, id, detail);
+                    c.commit();
+                    booking.setIdBooking(id);
+                    booking.setKodeBooking(kode);
+                    return;
+                } catch (SQLException | SlotBentrokException e) {
+                    c.rollback();                            // header dan detail batal bersama
+                    throw e;
                 }
-                String kode = buatKode(c, booking.getTanggalMain());
-                int id = sisipHeader(c, booking, kode);
-                sisipDetail(c, id, detail);
-                c.commit();
-                booking.setIdBooking(id);
-                booking.setKodeBooking(kode);
-            } catch (SQLException | SlotBentrokException e) {
-                c.rollback();                                // header dan detail batal bersama
-                if (e instanceof SlotBentrokException) {
-                    throw (SlotBentrokException) e;
+            } catch (SQLTransactionRollbackException e) {
+                if (percobaan >= 5) {
+                    throw new DAOException("Booking gagal disimpan karena antrean padat. Silakan coba lagi.", e);
                 }
-                // Dua petugas menyimpan slot yang sama bersamaan: MySQL menggagalkan satu transaksi (deadlock).
-                // Pemeriksaan ulang (dengan kunci, menunggu pemenang commit) memastikan petugas yang kalah
-                // mendapat pesan "slot terisi", bukan pesan kesalahan umum.
-                if (e instanceof SQLTransactionRollbackException
-                        && bentrok(c, booking.getIdLapangan(), booking.getTanggalMain(), booking.getJamMulai(),
-                                booking.getJamSelesai(), true)) {
-                    c.rollback();
-                    throw new SlotBentrokException("Slot lapangan sudah terisi booking lain.");
-                }
-                throw new DAOException("Booking gagal disimpan. Tidak ada data yang tersimpan.", e);
+            } catch (SQLException e) {
+                throw new DAOException("Booking gagal disimpan. Pastikan MySQL di Laragon berjalan.", e);
             }
-        } catch (SQLException e) {
-            throw new DAOException(PESAN_KONEKSI, e);
         }
     }
 
